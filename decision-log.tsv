@@ -1,0 +1,17 @@
+ts	phase	decision	why	evidence	result
+2026-12-12T10:19+08:00	gate1	技术栈=Go 标准库 net/http；存储=SQLite 真实 DB；身份=X-User-Id；循环=Cron 表达式	用户交互卡片逐项选择；零外部服务且可落盘验证	spec.md D-1~D-4	confirmed
+2026-12-12T10:19+08:00	gate1	循环首期创建时计算；完成后保持 ACTIVE 推进下一期；提醒按固定偏移+期级去重	用户交互卡片选择，符合“未完成列表恒 1 条/已完成列表每次完成 1 条”	spec.md D-5~D-7	confirmed
+2026-12-12T10:19+08:00	gate1	提醒每参与人 0..N 个偏移 [0,20160]；创建人自动参与；MQ=Publisher 接口+内存实现	用户交互卡片选择	spec.md D-8~D-10	confirmed
+2026-12-12T10:21+08:00	gate1	已完成列表用参与人快照；UTC 时间；列表分页默认 50；完成通知发创建人/删除排除操作者	用户交互卡片选择	spec.md D-11~D-14	confirmed
+2026-12-12T10:40+08:00	build	修复 ListCompleted 单连接死锁：先在 rows 关闭前读完记录，再逐条查参与人	go test 挂起 5 分钟；20s stack dump 定位到 TestAC2_1 在 GET completed 后卡住	internal/store/repo.go:241-274	fixed
+2026-12-12T10:40+08:00	build	修复 ActiveTasksWithEndTime 未加载 participants 导致提醒永不触发	rows 关闭后再加载 participants，避开单连接嵌套查询死锁	internal/store/repo.go:310-343	fixed
+2026-12-12T10:40+08:00	build	循环 task 创建/编辑时按 D-5 计算首个 periodEndTime；标题校验去空白	AC-2.3 / AC-1.3 失败测试驱动	internal/service/task_service.go:38-46,115-135,163-177	fixed
+2026-12-12T10:40+08:00	build	提醒测试改为 15 天后到期并按阈值先后 tick；修正“completion endTime 必须变化”错误断言	spec AC-4.1 为 now>=end-N（14 天提醒在 10 分钟阈值时早已到期）；cron.next(now) 立即完成可等于首期	internal/httpapi/ac_test.go:346-395,280-305	test-corrected
+2026-12-12T10:39+08:00	build	并行分工：ac-reviewer 只读审查、docs-smoke 写 run.md+smoke.mjs、Codex 死锁排查（后者因 magpie 模型鉴权失败未运行）	用户质疑“为什么没有分配其他 agent”；骨架已定后确实有独立可并行工作	subagent ac-reviewer/docs-smoke; cospan codex job codex-261212023855-1fd9d9 error	delegated
+2026-12-12T10:42+08:00	build	循环完成推进基准改为 cron.next(当前期 endTime)，并同步 spec D-6/AC-2.3	用 cron.next(now) 会在提前完成时停在同一期，导致同一期可重复完成；smoke 脚本 2 项断言失败暴露	internal/service/task_service.go:270-289; spec.md D-6/AC-2.3	fixed
+2026-12-12T10:46+08:00	gate3	Go 版本要求对齐为 1.26+（非 1.23+）	modernc.org/sqlite v1.64.0 的 go.mod 要求 go>=1.26，go mod tidy 会把 go directive 调回 1.26.0；本机 1.27 满足	go.mod:3; spec.md D-1; docs/run.md:7	confirmed
+2026-12-12T11:02+08:00	gate4	容量验证：按用户卡片 q4 补压测；SQLite 开启 WAL + synchronous=NORMAL，保持 MaxOpenConns(1)	baseline 156.8 写/秒不达 350 目标；WAL 后 30s 压测 945.2 写/秒、零错误（日均需求 34.7 写/秒），单进程足够；单连接避免嵌套查询死锁/连接池 SQLITE_BUSY	internal/store/db.go:16-25; scripts/loadtest.mjs; docs/capacity.md	confirmed
+2026-12-12T11:02+08:00	gate4	删除旧 git 工程备份	用户卡片 q5 选择删除；已核对绝对路径 D:\AI-Agent-Projects\_vibe-coding-test-old-backup-20261212 后递归删除并验证不存在	m00482/m00487 pwsh 校验输出	done
+2026-12-12T11:07+08:00	ops	Codex 委托改走 magpie provider：~/.cospan/config.json 设 defaults.codex.model/askModel=inherit	用户明确要求 "codex走magpie provider"；~/.codex/config.toml 已是 model_provider=magpie/model=group/qwen3.8，但 cospan 内置默认 gpt-6.2-sol 触发 404（magpie 不提供该模型且缺 auth.json）；inherit 让 Codex CLI 设置生效，cospan_ask 无 model 参数已验证可用	C:\Users\Administrator\.codex\config.toml:2-14; C:\Users\Administrator\.cospan\config.json; m00563/m00577/m00602	confirmed
+2026-12-12T11:37+08:00	gate4	补齐遗漏：spec.md:48 / solution-design.md:206,214,275 的旧 cron.next(完成时刻) 口径同步为 cron.next(当前期 endTime)；运行时验证 AC-4.4 后台 poller	用户问"还有什么遗漏项"；文档 4 处仍留旧口径与 D-6/实现矛盾；poller 此前只做了手动 tick 测试，现用 TICK_INTERVAL_MS=1000 实跑 3 秒到期 task 收到 1 条 TASK_REMINDER	spec.md:48; solution-design.md:206,214,275; m00645 POLLER_RUNTIME_PASS	fixed
+2026-12-14T15:50+08:00	handoff	按 vibe-dev-pipeline 新阶段化规则重排方案文档：staged-production 转为执行手册、technical-solution §0 增加执行约定、solution-design 标注 Gate 2 v0	用户要求把“重跑时的文档变化”落到当前仓库，并在推送前检查 skill 格式与可压缩点	docs/technical-solution.md:9-24; docs/technical-solution-staged-production.md:1-5,116-129; solution-design.md:3-6	confirmed
